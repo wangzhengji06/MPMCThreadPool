@@ -1,0 +1,50 @@
+#include <condition_variable>
+#include <mutex>
+#include <optional>
+#include <print>
+#include <thread>
+#include <utility>
+
+template <class T> class Mailbox {
+  public:
+    void put(T value); // waits while the box is full
+    T take();          // waits while the box is empty
+  private:
+    std::mutex m_mutex{};
+    std::condition_variable m_changed{};
+    std::optional<T> m_value{}; // empty box: std::nullopt
+};
+
+template <class T> void Mailbox<T>::put(T value) {
+    std::unique_lock lock{m_mutex};
+    m_changed.wait(lock, [this] { return !m_value.has_value(); });
+    m_value = std::move(value);
+    lock.unlock();
+    m_changed.notify_all();
+}
+
+template <class T> T Mailbox<T>::take() {
+    std::unique_lock lock{m_mutex};
+    m_changed.wait(lock, [this] { return m_value.has_value(); });
+    T value = std::move(m_value.value());
+    m_value.reset();
+    lock.unlock();
+    m_changed.notify_all();
+    return value;
+}
+
+int main() {
+    Mailbox<int> numbers{};
+    long sum{0};
+    {
+        std::jthread consumer{[&numbers, &sum] {
+            for (int i{0}; i < 100; ++i) {
+                sum += numbers.take();
+            }
+        }};
+        for (int i{1}; i <= 100; ++i) {
+            numbers.put(i);
+        }
+    } // the consumer is joined here
+    std::println("sum: {}", sum);
+}
