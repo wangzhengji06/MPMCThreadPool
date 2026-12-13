@@ -32,6 +32,7 @@ class ThreadPool {
     // Workers finish all queued tasks, then m_workers joins them.
     ~ThreadPool() {
         // TODO: close the queue, so the workers stop once it is empty
+        m_tasks.close();
     }
 
     template <class F, class R = std::invoke_result_t<std::decay_t<F>>>
@@ -71,6 +72,17 @@ class ThreadPool {
     void worker_loop() {
         // TODO: pop tasks from m_tasks until pop() returns std::nullopt.
         //       Run each task, then call task_done().
+        while (true) {
+            // get the task
+            auto task{m_tasks.pop()};
+            // check whether to exit
+            if (!task.has_value())
+                break;
+            // execute the task
+            (*task)();
+            // update pending customer and notify the idle waiters
+            task_done();
+        }
     }
 
     void task_done() {
