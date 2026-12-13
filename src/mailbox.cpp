@@ -2,6 +2,7 @@
 #include <mutex>
 #include <optional>
 #include <print>
+#include <string>
 #include <thread>
 #include <utility>
 
@@ -34,17 +35,20 @@ template <class T> T Mailbox<T>::take() {
 }
 
 int main() {
-    Mailbox<int> numbers{};
-    long sum{0};
-    {
-        std::jthread consumer{[&numbers, &sum] {
-            for (int i{0}; i < 100; ++i) {
-                sum += numbers.take();
-            }
-        }};
-        for (int i{1}; i <= 100; ++i) {
-            numbers.put(i);
+    Mailbox<std::string> to_pong{};
+    Mailbox<std::string> to_ping{};
+    // This thread asks to_pong to take value, print pong get, the put value to to_ping
+    std::jthread pong{[&to_pong, &to_ping] {
+        for (int round{1}; round <= 3; ++round) {
+            const std::string ball{to_pong.take()};
+            std::println("pong got: {}", ball);
+            to_ping.put("pong " + std::to_string(round));
         }
-    } // the consumer is joined here
-    std::println("sum: {}", sum);
+    }};
+    // My thread should put value in to_pong, take value from to_ping, print ping got
+    for (int round{1}; round <= 3; ++round) {
+        to_pong.put("pong " + std::to_string(round));
+        const std::string ball{to_ping.take()};
+        std::println("ping got: {}", ball);
+    }
 }
