@@ -23,8 +23,8 @@ add_library(project_warnings INTERFACE)
 target_compile_options(project_warnings INTERFACE -Wall -Wextra -Wpedantic)
 
 # Works once ThreadPool is finished (lesson, Section 7).
-add_executable(demo apps/demo.cpp)
-target_link_libraries(demo PRIVATE mpmc_thread_pool project_warnings)
+add_executable(speedup apps/speedup.cpp)
+target_link_libraries(speedup PRIVATE mpmc_thread_pool project_warnings)
 
 include(CTest)
 if(BUILD_TESTING)
