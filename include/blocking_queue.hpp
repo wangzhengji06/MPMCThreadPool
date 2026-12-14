@@ -1,19 +1,33 @@
 #pragma once
 
 #include <condition_variable>
+#include <cstddef>
+#include <limits>
 #include <mutex>
 #include <optional>
 #include <queue>
+#include <stdexcept>
 #include <utility>
 
 // A queue that many threads can push to and pop from at the same time
 // (multiple producers, multiple consumers). pop() waits for an item.
 template <class T> class BlockingQueue {
   public:
+    explicit BlockingQueue(std::size_t capacity = std::numeric_limits<std::size_t>::max())
+        : m_capacity{capacity} {
+        // TODO: throw std::invalid_argument if capacity is 0. Why is 0 useless?
+        if (m_capacity == 0) {
+            throw std::invalid_argument("0 capacity is not allowed");
+        }
+    }
+
+    [[nodiscard]] std::size_t capacity() const noexcept { return m_capacity; }
+
     // Returns false, and drops the value, if the queue is closed.
     bool push(T value) {
         {
-            std::scoped_lock lock{m_mutex};
+            std::unique_lock lock{m_mutex};
+            m_not_full.wait(lock, [this]() { return m_items.size() < m_capacity || m_closed; });
             if (m_closed) {
                 return false;
             }
@@ -31,14 +45,22 @@ template <class T> class BlockingQueue {
         // TODO 2: wait on m_not_empty until there is an item OR m_closed
         m_not_empty.wait(lock, [this]() { return !m_items.empty() || m_closed; });
         // TODO 3: return take_front()
-        return take_front();
+        auto result = take_front();
+        lock.unlock();
+        m_not_full.notify_one();
+        return result;
     }
 
     // Never waits. Returns std::nullopt if the queue is empty.
     std::optional<T> try_pop() {
         // TODO: lock m_mutex, return take_front()
-        std::scoped_lock lock{m_mutex};
-        return take_front();
+        std::unique_lock lock{m_mutex};
+        auto result = take_front();
+        lock.unlock();
+        if (result.has_value()) {
+            m_not_full.notify_one();
+        }
+        return result;
     }
 
     // No more pushes. Wakes every waiting consumer.
@@ -50,6 +72,7 @@ template <class T> class BlockingQueue {
         }
         // TODO 2: unlock (end the block), then wake ALL waiting consumers
         m_not_empty.notify_all();
+        m_not_full.notify_all();
     }
 
   private:
@@ -67,4 +90,6 @@ template <class T> class BlockingQueue {
     std::condition_variable m_not_empty{};
     std::queue<T> m_items{};
     bool m_closed{false};
+    std::condition_variable m_not_full{};
+    std::size_t m_capacity;
 };
