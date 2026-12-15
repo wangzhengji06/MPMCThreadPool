@@ -16,7 +16,9 @@
 
 class ThreadPool {
   public:
-    explicit ThreadPool(std::size_t thread_count = std::thread::hardware_concurrency()) {
+    explicit ThreadPool(std::size_t thread_count = std::thread::hardware_concurrency(),
+                        std::size_t queue_capacity = std::numeric_limits<std::size_t>::max())
+        : m_tasks{queue_capacity} {
         if (thread_count == 0) {
             thread_count = 1;
         }
