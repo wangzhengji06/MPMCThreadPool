@@ -37,6 +37,17 @@ template <class T> class BlockingQueue {
         return true;
     }
 
+    bool try_push(T value) {
+        std::unique_lock lock{m_mutex};
+        if (m_closed || m_items.size() >= m_capacity) {
+            return false;
+        }
+        m_items.push(std::move(value));
+        lock.unlock();
+        m_not_empty.notify_one();
+        return true;
+    }
+
     // Waits for an item. Returns std::nullopt only when the queue is closed
     // and empty, so the items that are left are still handed out.
     std::optional<T> pop() {
