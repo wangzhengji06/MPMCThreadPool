@@ -8,6 +8,7 @@
 #include <queue>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 // A queue that many threads can push to and pop from at the same time
 // (multiple producers, multiple consumers). pop() waits for an item.
@@ -84,6 +85,20 @@ template <class T> class BlockingQueue {
         // TODO 2: unlock (end the block), then wake ALL waiting consumers
         m_not_empty.notify_all();
         m_not_full.notify_all();
+    }
+
+    // remove everything that is queued and return it, oldest first.
+    std::vector<T> drain() {
+        std::vector<T> unfinished;
+        {
+            std::scoped_lock lock{m_mutex};
+            while (!m_items.empty()) {
+                unfinished.push_back(std::move(m_items.front()));
+                m_items.pop();
+            }
+        }
+        m_not_full.notify_all();
+        return unfinished;
     }
 
   private:
