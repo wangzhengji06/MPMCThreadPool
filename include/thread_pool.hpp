@@ -16,6 +16,7 @@
 
 class ThreadPool {
   public:
+    using Task = std::move_only_function<void()>;
     explicit ThreadPool(std::size_t thread_count = std::thread::hardware_concurrency(),
                         std::size_t queue_capacity = std::numeric_limits<std::size_t>::max())
         : m_tasks{queue_capacity} {
@@ -34,7 +35,7 @@ class ThreadPool {
     // Workers finish all queued tasks, then m_workers joins them.
     ~ThreadPool() {
         // TODO: close the queue, so the workers stop once it is empty
-        m_tasks.close();
+        shutdown();
     }
 
     template <class F, class R = std::invoke_result_t<std::decay_t<F>>>
@@ -68,9 +69,36 @@ class ThreadPool {
 
     [[nodiscard]] std::size_t size() const noexcept { return m_workers.size(); }
 
-  private:
-    using Task = std::move_only_function<void()>;
+    // Blocks until all the tasks in the queu is finished, submission not allowed. Never call from a
+    // task.
+    void shutdown() {
+        m_tasks.close();
+        std::call_once(m_joined_once, [this]() {
+            for (auto &worker : m_workers) {
+                worker.join();
+            }
+        });
+    }
 
+    [[nodiscard]] std::vector<Task> shutdown_now() {
+        // lock and drain the queue, then close the queue.
+        // also deduce the m_pending from it
+        std::vector<Task> unfinished;
+        {
+            std::scoped_lock lock{m_idle_mutex};
+            m_tasks.close();
+            unfinished = m_tasks.drain();
+            m_pending -= unfinished.size();
+        }
+        std::call_once(m_joined_once, [this]() {
+            for (auto &worker : m_workers) {
+                worker.join();
+            }
+        });
+        return unfinished;
+    }
+
+  private:
     void worker_loop() {
         // TODO: pop tasks from m_tasks until pop() returns std::nullopt.
         //       Run each task, then call task_done().
@@ -100,6 +128,7 @@ class ThreadPool {
     std::mutex m_idle_mutex{};
     std::condition_variable m_idle_cv{};
     BlockingQueue<Task> m_tasks{};
+    std::once_flag m_joined_once{};
     // Declared last, so it is destroyed first: the workers are joined while
     // the queue and the counter still exist.
     std::vector<std::jthread> m_workers{};
