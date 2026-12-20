@@ -114,6 +114,7 @@ template <class T> class BlockingQueue {
         // TODO 2: unlock (end the block), then wake ALL waiting consumers
         m_not_empty.notify_all();
         m_not_full.notify_all();
+        return unfinished;
     }
 
   private:
