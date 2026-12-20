@@ -195,6 +195,7 @@ TEST(ThreadPool, ShutdownCanBeCalledTwice) {
 TEST(ThreadPool, ShutdownNowOnEmptyPoolReturnsNoTasks) {
     ThreadPool pool{2};
     EXPECT_TRUE(pool.shutdown_now().empty());
+    EXPECT_THROW((void)pool.submit([] {}), std::logic_error);
     pool.wait_idle();
 }
 

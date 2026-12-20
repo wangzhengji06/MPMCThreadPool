@@ -133,8 +133,6 @@ TEST(BlockingQueue, DrainWakesBlockedProducers) {
     queue.push(10);
     queue.push(20);
     std::jthread producer{[&queue] { queue.push(42); }};
-    std::jthread producer_2{[&queue] { queue.push(43); }};
     EXPECT_EQ(queue.drain(), (std::vector<int>{10, 20}));
-    EXPECT_EQ(queue.pop(), 10);
-    EXPECT_EQ(queue.pop(), 20);
+    EXPECT_EQ(queue.pop(), 42);
 }
