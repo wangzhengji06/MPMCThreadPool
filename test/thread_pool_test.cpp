@@ -222,3 +222,36 @@ TEST(ThreadPool, ConcurrentShutdownIsSafe) {
         EXPECT_EQ(results[i].get(), i);
     }
 }
+
+TEST(ThreadPool, ShutdownNowReturnsQueuedTasks) {
+    std::promise<void> started;
+    std::promise<void> release;
+
+    auto started_future = started.get_future();
+    auto release_future = release.get_future();
+
+    ThreadPool pool{1};
+    auto running = pool.submit([&] {
+        started.set_value();
+        release_future.wait();
+    });
+    started_future.wait();
+    // Now I am sure that it is running
+    std::vector<int> result(5, -1);
+    for (int i = 0; i < 5; ++i) {
+        (void)pool.submit([&result, i] { result[i] = i; });
+    }
+    // The 5 tasks above are surely in the queue;
+    auto shutdown = std::async(std::launch::async, [&pool] { return pool.shutdown_now(); });
+
+    EXPECT_EQ(shutdown.wait_for(0ms), std::future_status::timeout);
+    release.set_value();
+
+    auto queued = shutdown.get();
+    running.get();
+
+    ASSERT_EQ(queued.size(), 5);
+
+    // None of the queued tasks should have run.
+    EXPECT_EQ(result, (std::vector<int>{-1, -1, -1, -1, -1}));
+}
