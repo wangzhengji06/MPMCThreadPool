@@ -86,9 +86,11 @@ class ThreadPool {
         std::vector<Task> unfinished;
         {
             std::scoped_lock lock{m_idle_mutex};
-            m_tasks.close();
-            unfinished = m_tasks.drain();
+            unfinished = m_tasks.close_and_drain();
             m_pending -= unfinished.size();
+            if (m_pending == 0) {
+                m_idle_cv.notify_all();
+            }
         }
         std::call_once(m_joined_once, [this]() {
             for (auto &worker : m_workers) {

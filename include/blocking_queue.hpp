@@ -101,6 +101,21 @@ template <class T> class BlockingQueue {
         return unfinished;
     }
 
+    std::vector<T> close_and_drain() {
+        std::vector<T> unfinished;
+        {
+            std::scoped_lock lock{m_mutex};
+            m_closed = true;
+            while (!m_items.empty()) {
+                unfinished.push_back(std::move(m_items.front()));
+                m_items.pop();
+            }
+        }
+        // TODO 2: unlock (end the block), then wake ALL waiting consumers
+        m_not_empty.notify_all();
+        m_not_full.notify_all();
+    }
+
   private:
     // Only call with m_mutex locked.
     std::optional<T> take_front() {
