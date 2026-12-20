@@ -164,6 +164,7 @@ TEST(ThreadPool, PoolWithSmallQueueRunsEveryTask) {
     pool.wait_idle();
     EXPECT_EQ(counter.load(), 500);
 }
+
 TEST(ThreadPool, SubmitAfterShutdownThrows) {
     ThreadPool pool{2};
     pool.shutdown();
@@ -176,9 +177,7 @@ TEST(ThreadPool, ShutdownFinishesAllSubmittedTasksBeforeReturning) {
     for (int i{0}; i < 100; ++i) {
         results.push_back(pool.submit([i] { return i; }));
     }
-
     pool.shutdown();
-
     for (int i{0}; i < 100; ++i) {
         ASSERT_EQ(results[i].wait_for(0ms), std::future_status::ready);
         EXPECT_EQ(results[i].get(), i);
@@ -190,13 +189,6 @@ TEST(ThreadPool, ShutdownCanBeCalledTwice) {
     pool.shutdown();
     EXPECT_NO_THROW(pool.shutdown());
     EXPECT_THROW((void)pool.submit([] {}), std::logic_error);
-}
-
-TEST(ThreadPool, ShutdownNowOnEmptyPoolReturnsNoTasks) {
-    ThreadPool pool{2};
-    EXPECT_TRUE(pool.shutdown_now().empty());
-    EXPECT_THROW((void)pool.submit([] {}), std::logic_error);
-    pool.wait_idle();
 }
 
 TEST(ThreadPool, ConcurrentShutdownIsSafe) {
@@ -221,6 +213,13 @@ TEST(ThreadPool, ConcurrentShutdownIsSafe) {
         ASSERT_EQ(results[i].wait_for(0ms), std::future_status::ready);
         EXPECT_EQ(results[i].get(), i);
     }
+}
+
+TEST(ThreadPool, ShutdownNowOnEmptyPoolReturnsNoTasks) {
+    ThreadPool pool{2};
+    EXPECT_TRUE(pool.shutdown_now().empty());
+    EXPECT_THROW((void)pool.submit([] {}), std::logic_error);
+    pool.wait_idle();
 }
 
 TEST(ThreadPool, ShutdownNowReturnsQueuedTasks) {
@@ -254,4 +253,6 @@ TEST(ThreadPool, ShutdownNowReturnsQueuedTasks) {
 
     // None of the queued tasks should have run.
     EXPECT_EQ(result, (std::vector<int>{-1, -1, -1, -1, -1}));
+
+    pool.wait_idle();
 }
