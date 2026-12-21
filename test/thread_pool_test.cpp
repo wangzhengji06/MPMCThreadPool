@@ -242,7 +242,6 @@ TEST(ThreadPool, ShutdownNowReturnsQueuedTasks) {
     }
     // The 5 tasks above are surely in the queue;
     auto shutdown = std::async(std::launch::async, [&pool] { return pool.shutdown_now(); });
-
     EXPECT_THROW((void)pool.submit([] {}), std::logic_error);
     EXPECT_EQ(shutdown.wait_for(0ms), std::future_status::timeout);
     release.set_value();
