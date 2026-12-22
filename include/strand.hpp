@@ -12,7 +12,7 @@ class Strand {
   public:
     using Task = std::move_only_function<void()>;
 
-    explicit Strand(ThreadPool &pool) : m_pool(pool), m_running(false){};
+    explicit Strand(ThreadPool &pool) : m_running(false), m_pool(pool){};
 
     Strand(const Strand &) = delete;
 
@@ -33,7 +33,7 @@ class Strand {
             }
         }
         if (is_running) {
-            m_pool.submit([this] { run_next(); });
+            (void)m_pool.submit([this] { run_next(); });
         }
         return result;
     }
@@ -61,6 +61,7 @@ class Strand {
             // this will block, isn't it?
             (void)m_pool.submit([this] { run_next(); });
         }
+        return 0;
     }
 
     std::queue<Task> m_planned;
