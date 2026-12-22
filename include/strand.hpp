@@ -12,7 +12,7 @@ class Strand {
   public:
     using Task = std::move_only_function<void()>;
 
-    explicit Strand(ThreadPool &pool) : m_pool(pool){};
+    explicit Strand(ThreadPool &pool) : m_pool(pool), m_running(false){};
 
     Strand(const Strand &) = delete;
 
@@ -20,12 +20,49 @@ class Strand {
 
     template <class F, class R = std::invoke_result_t<std::decay_t<F>>>
     [[nodiscard]] std::future<R> post(F &&func) {
-        // 1. If it is busy, then just push the task in the queue
+        std::packaged_task<R()> task{std::forward<F>(func)};
+        std::future<R> result{task.get_future()};
+        bool is_running = false;
+        {
+            std::scoped_lock lock{m_mutex};
+            m_planned.push(std::move(task));
+            //  If it is not busy, mark it as busy, and submit to pool ("run next")
+            if (!m_running) {
+                m_running = true;
+                is_running = true;
+            }
+        }
+        if (is_running) {
+            m_pool.submit([this] { run_next(); });
+        }
+        return result;
+    }
 
-        // 2. If it is not busy, mark it as busy, and submit to pool ("run next")
+    template <
+        class F, class Arg, class... Args,
+        class R = std::invoke_result_t<std::decay_t<F>, std::decay_t<Arg>, std::decay_t<Args>...>>
+    [[nodiscard]] std::future<R> post(F &&func, Arg &&arg, Args &&...args) {
+        return post(std::bind_front(std::forward<F>(func), std::forward<Arg>(arg),
+                                    std::forward<Args>(args)...));
     }
 
   private:
+    int run_next() {
+        std::unique_lock lock{m_mutex};
+        auto task = std::move(m_planned.front());
+        m_planned.pop();
+        lock.unlock();
+        (void)task();
+        lock.lock();
+        if (m_planned.empty()) {
+            m_running = false;
+        } else {
+            lock.unlock();
+            // this will block, isn't it?
+            (void)m_pool.submit([this] { run_next(); });
+        }
+    }
+
     std::queue<Task> m_planned;
     bool m_running;
     std::mutex m_mutex;
