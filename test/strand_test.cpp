@@ -1,0 +1,129 @@
+#include <strand.hpp>
+#include <thread_pool.hpp>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <latch>
+#include <memory>
+#include <stdexcept>
+#include <thread>
+#include <vector>
+
+using namespace std::chrono_literals;
+
+TEST(Strand, RunTasksInOrder) {
+    ThreadPool pool{4, 4};
+    Strand strand{pool};
+    std::vector<int> ticks{};
+    std::mutex mutex;
+
+    for (int i{0}; i < 10'000; ++i) {
+        (void)strand.post([&mutex, &ticks, i] {
+            std::scoped_lock lock{mutex};
+            ticks.push_back(i);
+        });
+    }
+    pool.wait_idle();
+    ASSERT_EQ(ticks.size(), 10'000);
+    EXPECT_TRUE(std::ranges::is_sorted(ticks));
+}
+
+TEST(Strand, RunTaskOnceATime) {
+    const int num_threads{4};
+    ThreadPool pool{num_threads};
+    Strand strand{pool};
+    std::latch start_gate(num_threads);
+    int observee{0};
+    {
+        std::vector<std::jthread> threads{};
+        for (int i = 0; i < num_threads; ++i) {
+            threads.emplace_back([&start_gate, &strand, &observee] {
+                start_gate.arrive_and_wait();
+                for (int j{0}; j < 10'000; ++j) {
+                    (void)strand.post([&observee] { ++observee; });
+                }
+            });
+        }
+    }
+    pool.wait_idle();
+    EXPECT_EQ(observee, num_threads * 10'000);
+}
+
+TEST(Strand, TwoStrandsRunInParallel) {
+    ThreadPool pool{2, 2};
+    Strand strand_a{pool};
+    Strand strand_b{pool};
+    // I need to create a scenario where strand a and strand b both blocks.
+    // Then I can in the main thread and send a signal to let them both finish.
+    std::promise<void> started_a;
+    std::promise<void> release_a;
+
+    auto started_future_a = started_a.get_future();
+    auto release_future_a = release_a.get_future();
+
+    std::promise<void> started_b;
+    std::promise<void> release_b;
+
+    auto started_future_b = started_b.get_future();
+    auto release_future_b = release_b.get_future();
+
+    (void)strand_a.post([&started_a, &release_future_a] {
+        started_a.set_value();
+        release_future_a.wait();
+    });
+
+    (void)strand_b.post([&started_b, &release_future_b] {
+        started_b.set_value();
+        release_future_b.wait();
+    });
+    started_future_a.wait();
+    started_future_b.wait();
+
+    release_a.set_value();
+    release_b.set_value();
+    pool.wait_idle();
+}
+
+TEST(Strand, ExceptionStillRunsNext) {
+    ThreadPool pool{2};
+    Strand strand{pool};
+    std::promise<void> release;
+    std::future<void> release_future{release.get_future()};
+
+    std::future<void> first{strand.post([&release_future] {
+        release_future.wait();
+        throw std::runtime_error{"boom"};
+    })};
+    std::future<int> second{strand.post([] { return 42; })};
+    release.set_value();
+
+    EXPECT_THROW(first.get(), std::runtime_error);
+    EXPECT_EQ(second.get(), 42);
+    pool.wait_idle();
+}
+
+TEST(Strand, NestedStrand) {
+    ThreadPool pool{4, 1};
+    Strand strand{pool};
+    auto result{strand.post([&strand] { return strand.post([] { return 1; }); })};
+    EXPECT_EQ(result.get().get(), 1);
+    std::latch start_gate(4);
+    int observee{0};
+    {
+        std::vector<std::jthread> threads{};
+        for (int i = 0; i < 4; ++i) {
+            threads.emplace_back([&start_gate, &strand, &observee] {
+                start_gate.arrive_and_wait();
+                for (int j{0}; j < 10'000; ++j) {
+                    (void)strand.post([&observee] { ++observee; });
+                }
+            });
+        }
+    }
+    pool.wait_idle();
+    EXPECT_EQ(observee, 4 * 10'000);
+}
