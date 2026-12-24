@@ -11,7 +11,7 @@ set(BUILD_GMOCK OFF)
 FetchContent_MakeAvailable(googletest)
 
 # Add thread_pool_test.cpp here once ThreadPool is finished (Section 7).
-add_executable(unit_tests blocking_queue_test.cpp thread_pool_test.cpp bounded_queue_test.cpp strand_test.cpp)
+add_executable(unit_tests blocking_queue_test.cpp thread_pool_test.cpp bounded_queue_test.cpp strand_test.cpp cancellable_test.cpp)
 target_link_libraries(unit_tests PRIVATE mpmc_thread_pool project_warnings
                                          GTest::gtest_main)
 
