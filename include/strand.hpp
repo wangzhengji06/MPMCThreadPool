@@ -22,17 +22,17 @@ class Strand {
     [[nodiscard]] std::future<R> post(F &&func) {
         std::packaged_task<R()> task{std::forward<F>(func)};
         std::future<R> result{task.get_future()};
-        bool is_running = false;
+        bool should_submit = false;
         {
             std::scoped_lock lock{m_mutex};
             m_planned.push(std::move(task));
             //  If it is not busy, mark it as busy, and submit to pool ("run next")
             if (!m_running) {
                 m_running = true;
-                is_running = true;
+                should_submit = true;
             }
         }
-        if (is_running) {
+        if (should_submit) {
             (void)m_pool.submit([this] { run_next(); });
         }
         return result;
@@ -58,7 +58,6 @@ class Strand {
             m_running = false;
         } else {
             lock.unlock();
-            // this will block, isn't it?
             (void)m_pool.submit([this] { run_next(); });
         }
         return 0;
