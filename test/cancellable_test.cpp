@@ -3,14 +3,10 @@
 
 #include <gtest/gtest.h>
 
-#include <atomic>
-#include <chrono>
 #include <future>
 #include <latch>
-#include <memory>
 #include <stdexcept>
 #include <thread>
-#include <vector>
 
 using namespace std::chrono_literals;
 

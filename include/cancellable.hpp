@@ -1,3 +1,5 @@
+#pragma once
+
 #include <stdexcept>
 #include <thread_pool.hpp>
 
@@ -26,6 +28,13 @@ template <class F, class R = std::invoke_result_t<std::decay_t<F> &, std::stop_t
     return {std::move(result), stop_source};
 }
 
+// This function does not work for void worker.
 template <class R, class Rep, class Period>
 [[nodiscard]] std::optional<R> get_or_cancel(CancellableTask<R> &task,
-                                             std::chrono::duration<Rep, Period> timeout);
+                                             std::chrono::duration<Rep, Period> timeout) {
+    if (task.result.wait_for(timeout) == std::future_status::timeout) {
+        task.stop.request_stop();
+        return std::nullopt;
+    }
+    return task.result.get();
+}
