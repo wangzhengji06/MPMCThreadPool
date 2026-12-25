@@ -27,6 +27,8 @@ add_executable(speedup apps/speedup.cpp)
 target_link_libraries(speedup PRIVATE mpmc_thread_pool project_warnings)
 add_executable(demo apps/demo.cpp)
 target_link_libraries(demo PRIVATE mpmc_thread_pool project_warnings)
+add_executable(give_up apps/give_up.cpp)
+target_link_libraries(give_up PRIVATE mpmc_thread_pool project_warnings)
 
 include(CTest)
 if(BUILD_TESTING)
