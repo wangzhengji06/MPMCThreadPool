@@ -92,3 +92,30 @@ TEST(Cancellable, ExceptionReachesFuture) {
         pool, [](std::stop_token) -> int { throw std::invalid_argument{"boom"}; })};
     EXPECT_THROW(task.result.get(), std::invalid_argument);
 }
+
+TEST(GetOrCancel, ReturnsValueInTime) {
+    ThreadPool pool{1};
+    auto task{submit_cancellable(pool, [](std::stop_token) { return 42; })};
+    EXPECT_EQ(get_or_cancel(task, 1s), 42);
+}
+
+TEST(Cancellable, TimeoutReturnsNullopt) {
+    std::latch started{1};
+    ThreadPool pool{1};
+    auto task{submit_cancellable(pool, [&started](std::stop_token token) {
+        started.count_down();
+        for (int i{0}; i < 200; ++i) {
+            if (token.stop_requested()) {
+                std::this_thread::sleep_for(500ms);
+                return true;
+            }
+            std::this_thread::sleep_for(10ms);
+        }
+        return false;
+    })};
+    started.wait();
+    const auto start{std::chrono::steady_clock::now()};
+    EXPECT_EQ(get_or_cancel(task, 50ms), std::nullopt);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, 300ms);
+    EXPECT_TRUE(task.result.get());
+}
