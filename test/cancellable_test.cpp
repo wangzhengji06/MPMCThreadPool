@@ -96,7 +96,7 @@ TEST(Cancellable, ExceptionReachesFuture) {
 TEST(GetOrCancel, ReturnsValueInTime) {
     ThreadPool pool{1};
     auto task{submit_cancellable(pool, [](std::stop_token) { return 42; })};
-    EXPECT_EQ(get_or_cancel(task, 1s), 42);
+    EXPECT_EQ(get_or_cancel(task, 1s).value(), 42);
 }
 
 TEST(Cancellable, TimeoutReturnsNullopt) {
@@ -115,7 +115,7 @@ TEST(Cancellable, TimeoutReturnsNullopt) {
     })};
     started.wait();
     const auto start{std::chrono::steady_clock::now()};
-    EXPECT_EQ(get_or_cancel(task, 50ms), std::nullopt);
+    EXPECT_EQ(get_or_cancel(task, 50ms).error(), WaitError::timed_out);
     EXPECT_LT(std::chrono::steady_clock::now() - start, 300ms);
     EXPECT_TRUE(task.result.get());
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <expected>
 #include <stdexcept>
 #include <thread_pool.hpp>
 
@@ -28,13 +29,19 @@ template <class F, class R = std::invoke_result_t<std::decay_t<F> &, std::stop_t
     return {std::move(result), stop_source};
 }
 
-// This function does not work for void worker.
+enum class WaitError { timed_out };
+
 template <class R, class Rep, class Period>
-[[nodiscard]] std::optional<R> get_or_cancel(CancellableTask<R> &task,
-                                             std::chrono::duration<Rep, Period> timeout) {
+[[nodiscard]] std::expected<R, WaitError>
+get_or_cancel(CancellableTask<R> &task, std::chrono::duration<Rep, Period> timeout) {
     if (task.result.wait_for(timeout) == std::future_status::timeout) {
         task.stop.request_stop();
-        return std::nullopt;
+        return std::unexpected{WaitError::timed_out};
     }
-    return task.result.get();
+    if constexpr (std::is_void_v<R>) {
+        task.result.get(); // no value, but it rethrows an exception of the task
+        return {};
+    } else {
+        return task.result.get();
+    }
 }
