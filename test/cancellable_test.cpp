@@ -99,7 +99,7 @@ TEST(GetOrCancel, ReturnsValueInTime) {
     EXPECT_EQ(get_or_cancel(task, 1s).value(), 42);
 }
 
-TEST(Cancellable, TimeoutReturnsNullopt) {
+TEST(Cancellable, TimeoutReturnsWaitError) {
     std::latch started{1};
     ThreadPool pool{1};
     auto task{submit_cancellable(pool, [&started](std::stop_token token) {
