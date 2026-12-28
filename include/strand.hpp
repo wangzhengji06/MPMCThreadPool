@@ -47,12 +47,13 @@ class Strand {
     }
 
   private:
-    int run_next() {
+    void run_next() {
         std::unique_lock lock{m_mutex};
         auto task = std::move(m_planned.front());
         m_planned.pop();
         lock.unlock();
         (void)task();
+        task = nullptr; // destroy captures now: unlocked, and before the next task can start
         lock.lock();
         if (m_planned.empty()) {
             m_running = false;
@@ -60,7 +61,7 @@ class Strand {
             lock.unlock();
             (void)m_pool.submit([this] { run_next(); });
         }
-        return 0;
+        return;
     }
 
     std::queue<Task> m_planned;
