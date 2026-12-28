@@ -38,6 +38,18 @@ template <class T> class BlockingQueue {
         return true;
     }
 
+    bool push_ignoring_capacity(T value) {
+        {
+            std::scoped_lock lock{m_mutex};
+            if (m_closed) {
+                return false;
+            }
+            m_items.push(std::move(value));
+        }
+        m_not_empty.notify_one();
+        return true;
+    }
+
     bool try_push(T value) {
         std::unique_lock lock{m_mutex};
         if (m_closed || m_items.size() >= m_capacity) {

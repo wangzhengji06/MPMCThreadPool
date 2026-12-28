@@ -124,3 +124,37 @@ TEST(Strand, NestedStrand) {
     pool.wait_idle();
     EXPECT_EQ(observee, 4 * 10'000);
 }
+
+TEST(Strand, StrandNeverWaitForRoom) {
+    ThreadPool pool{1, 1}; // one worker, room for one task
+    Strand strand{pool};
+    std::latch running{1};
+    std::latch go{1};
+    (void)strand.post([&running, &go] {
+        running.count_down();
+        go.wait();
+    });
+    running.wait();
+    (void)strand.post([] {}); // waits inside the strand
+    (void)pool.submit([] {}); // now the queue is full
+    go.count_down();
+    pool.wait_idle();
+}
+
+TEST(Strand, TaskCallStrandPostWhenPoolIsFull) {
+    ThreadPool pool{1, 1}; // one worker, room for one task
+    Strand strand{pool};
+    std::latch go{1};
+    std::latch started{1};
+    bool ran{false};
+    (void)pool.submit([&started, &go, &strand, &ran] {
+        started.count_down();
+        go.wait();
+        (void)strand.post([&ran] { ran = true; });
+    });
+    started.wait();
+    (void)pool.submit([] {});
+    go.count_down();
+    pool.wait_idle();
+    EXPECT_TRUE(ran);
+}

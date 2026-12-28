@@ -12,7 +12,7 @@ class Strand {
   public:
     using Task = std::move_only_function<void()>;
 
-    explicit Strand(ThreadPool &pool) : m_running(false), m_pool(pool){};
+    explicit Strand(ThreadPool &pool) : m_running(false), m_pool(pool) {};
 
     Strand(const Strand &) = delete;
 
@@ -33,7 +33,7 @@ class Strand {
             }
         }
         if (should_submit) {
-            (void)m_pool.submit([this] { run_next(); });
+            (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
         }
         return result;
     }
@@ -59,7 +59,7 @@ class Strand {
             m_running = false;
         } else {
             lock.unlock();
-            (void)m_pool.submit([this] { run_next(); });
+            (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
         }
         return;
     }

@@ -125,6 +125,23 @@ class ThreadPool {
         }
     }
 
+    // Each strand has at most one task in the queue, so this is allowable.
+    template <class F, class R = std::invoke_result_t<std::decay_t<F>>>
+    [[nodiscard]] std::future<R> submit_ignoring_capacity(F &&task) {
+        std::packaged_task<R()> p_task{std::forward<F>(task)};
+        std::future<R> result{p_task.get_future()};
+        {
+            std::scoped_lock<std::mutex> lock{m_idle_mutex};
+            ++m_pending;
+        }
+        if (!m_tasks.push_ignoring_capacity(std::move(p_task))) {
+            task_done();
+            throw std::logic_error{"submit on a closed ThreadPool"};
+        }
+        return result;
+    }
+
+    friend class Strand;
     // Queued plus running tasks.
     std::size_t m_pending{0};
     std::mutex m_idle_mutex{};
