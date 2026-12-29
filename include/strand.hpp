@@ -34,7 +34,7 @@ class Strand {
         }
         if (should_submit) {
             try {
-                (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
+                (void)m_pool.submit_ignoring_capacity(NextRun{this});
             } catch (const std::logic_error) {
                 drop_all();
                 throw;
@@ -52,6 +52,30 @@ class Strand {
     }
 
   private:
+    class NextRun {
+      public:
+        explicit NextRun(Strand *strand) : m_strand{strand} {}
+
+        void operator()() {
+            m_used = true;
+            m_strand->run_next();
+        }
+
+        ~NextRun() {
+            if (!m_used && m_strand->m_pool.m_force_shutdown) {
+                m_strand->drop_all();
+            }
+        }
+
+        NextRun(NextRun &&other) noexcept : m_strand{other.m_strand}, m_used{other.m_used} {
+            other.m_used = true;
+        }
+
+      private:
+        Strand *m_strand;
+        bool m_used{false};
+    };
+
     void run_next() {
         while (true) {
             std::unique_lock lock{m_mutex};
@@ -67,7 +91,7 @@ class Strand {
             } else {
                 lock.unlock();
                 try {
-                    (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
+                    (void)m_pool.submit_ignoring_capacity(NextRun{this});
                     return;
                 } catch (const std::logic_error &) {
                     // the pool is closed
