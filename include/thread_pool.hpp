@@ -86,6 +86,7 @@ class ThreadPool {
         std::vector<Task> unfinished;
         {
             std::scoped_lock lock{m_idle_mutex};
+            m_force_shutdown = true;
             unfinished = m_tasks.close_and_drain();
             m_pending -= unfinished.size();
             if (m_pending == 0) {
@@ -148,6 +149,7 @@ class ThreadPool {
     std::condition_variable m_idle_cv{};
     BlockingQueue<Task> m_tasks{};
     std::once_flag m_joined_once{};
+    std::atomic<bool> m_force_shutdown{false};
     // Declared last, so it is destroyed first: the workers are joined while
     // the queue and the counter still exist.
     std::vector<std::jthread> m_workers{};

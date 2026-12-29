@@ -66,6 +66,15 @@ class Strand {
                     return;
                 } catch (const std::logic_error &) {
                     // the pool is closed
+                    if (m_pool.m_force_shutdown) {
+                        {
+                            std::queue<Task> dropped;
+                            std::scoped_lock drop_lock{m_mutex};
+                            dropped.swap(m_planned);
+                            m_running = false;
+                        }
+                        return;
+                    }
                 }
             }
         }
