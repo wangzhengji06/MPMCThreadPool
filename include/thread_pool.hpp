@@ -113,6 +113,7 @@ class ThreadPool {
                 break;
             // execute the task
             (*task)();
+            task.reset(); // make sure task is cleaned up
             // update pending customer and notify the idle waiters
             task_done();
         }

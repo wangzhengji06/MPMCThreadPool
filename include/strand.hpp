@@ -35,7 +35,7 @@ class Strand {
         if (should_submit) {
             try {
                 (void)m_pool.submit_ignoring_capacity(NextRun{this});
-            } catch (const std::logic_error) {
+            } catch (const std::logic_error &) {
                 drop_all();
                 throw;
             }
