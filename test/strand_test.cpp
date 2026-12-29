@@ -217,3 +217,35 @@ TEST(Strand, ShutDownNowMakeFutureThrow) {
         EXPECT_THROW(result.get(), std::future_error);
     }
 }
+
+TEST(Strand, ShutDownNowMakeFutureThrowWhenStrandIsWaitingInQueue) {
+    ThreadPool pool{1, 1};
+    Strand strand{pool};
+    std::latch started{1};
+
+    std::vector<int> ticks;
+    std::vector<std::future<void>> results;
+    (void)pool.submit([&started] { started.wait(); });
+    for (int i{0}; i < 1000; ++i) {
+        results.push_back(strand.post([&ticks, i] { ticks.push_back(i); }));
+    }
+    auto shutdown = std::async(std::launch::async, [&pool] { return pool.shutdown_now(); });
+    while (true) {
+        try {
+            (void)pool.submit([] {});
+            std::this_thread::sleep_for(100ms);
+        } catch (const std::logic_error &e) {
+            break;
+        }
+    }
+    // here the pool is really marked as close.
+    // Now start the task.
+    started.count_down();
+    (void)shutdown.get();
+
+    EXPECT_TRUE(ticks.empty());
+    for (auto &result : results) {
+        ASSERT_EQ(result.wait_for(0ms), std::future_status::ready);
+        EXPECT_THROW(result.get(), std::future_error);
+    }
+}

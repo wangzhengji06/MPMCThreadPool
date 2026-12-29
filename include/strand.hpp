@@ -33,7 +33,12 @@ class Strand {
             }
         }
         if (should_submit) {
-            (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
+            try {
+                (void)m_pool.submit_ignoring_capacity([this] { run_next(); });
+            } catch (const std::logic_error) {
+                drop_all();
+                throw;
+            }
         }
         return result;
     }
@@ -67,17 +72,19 @@ class Strand {
                 } catch (const std::logic_error &) {
                     // the pool is closed
                     if (m_pool.m_force_shutdown) {
-                        {
-                            std::queue<Task> dropped;
-                            std::scoped_lock drop_lock{m_mutex};
-                            dropped.swap(m_planned);
-                            m_running = false;
-                        }
+                        drop_all();
                         return;
                     }
                 }
             }
         }
+    }
+
+    void drop_all() {
+        std::queue<Task> dropped;
+        std::scoped_lock lock{m_mutex};
+        dropped.swap(m_planned);
+        m_running = false;
     }
 
     std::queue<Task> m_planned;
